@@ -3,8 +3,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Stock Book</title>
 <style>
-:root{--bg:#f2f5f1;--card:#fff;--ink:#17261e;--mut:#5d6e63;--ac:#1f5c3d;--acf:#fff;--ln:#d3dcd2;--warn:#a8620a;--bad:#a63232}
-@media(prefers-color-scheme:dark){:root{--bg:#121a15;--card:#1b261f;--ink:#e6eee8;--mut:#93a499;--ac:#6fc48f;--acf:#0d1a12;--ln:#2d3d33;--warn:#e0a24a;--bad:#e27d7d}}
+:root{--bg:#f2f5f1;--card:#fff;--ink:#17261e;--mut:#5d6e63;--ac:#3a7d1e;--acf:#fff;--ln:#d3dcd2;--warn:#a8620a;--bad:#a63232}
+@media(prefers-color-scheme:dark){:root{--bg:#121a15;--card:#1b261f;--ink:#e6eee8;--mut:#93a499;--ac:#8cd05a;--acf:#0d1a12;--ln:#2d3d33;--warn:#e0a24a;--bad:#e27d7d}}
 *{box-sizing:border-box}html,body{margin:0}
 body{font:17px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
 main{max-width:640px;margin:0 auto;padding:12px}
@@ -28,6 +28,9 @@ nav button.on{color:var(--ac);box-shadow:inset 0 3px var(--ac)}
 .note{background:var(--card);border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:10px;margin:8px 0}
 .err{color:var(--bad);font-weight:600;margin-top:8px}.ok{color:var(--ac);font-weight:600;margin-top:8px}
 .pos{color:var(--ac)}.neg{color:var(--bad)}
+.tap{padding:10px 0;border-top:1px solid var(--ln);cursor:pointer}.tap b{font-size:1.15rem}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+#modal>div{background:var(--card);width:100%;max-width:640px;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 </style></head><body><main id="app"></main>
 <nav id="nav"></nav>
 <script>
@@ -63,12 +66,12 @@ function vStock(){
  let rows="",empty=0;
  ps.forEach(p=>{const cs=clsIn(p.id);if(!cs.length){empty++;return}
   cs.forEach(c=>tot[c]=(tot[c]||0)+get(p.id,c));
-  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row"><span>${c}</span><b>${get(p.id,c)}</b></div>`).join("")}</div>`});
+  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row tap" data-p="${esc(p.id)}" data-c="${c}" onclick="rc(this)"><span>${c}</span><b>${get(p.id,c)} ›</b></div>`).join("")}</div>`});
  const all=Object.values(tot).reduce((a,b)=>a+b,0);
  return `<div class="seg" style="margin-bottom:12px">${["All","Kestrel","Barbong"].map(x=>`<button class="${x==prop?"on":""}" onclick="prop='${x}';view()">${x}</button>`).join("")}</div>
  <div class="card"><span class="mut">Total head</span><div class="big">${all.toLocaleString()}</div></div>
  <div class="chips">${C.map(c=>`<div class="chip"><span class="mut">${c}</span><b>${(tot[c]||0).toLocaleString()}</b></div>`).join("")}</div>
- <h2>In paddocks</h2>${rows||'<p class="mut">No stock recorded yet. Use Adjust to add your first mob.</p>'}
+ <h2>In paddocks</h2><p class="mut" style="margin:-4px 0 4px">Tap a count to recount it.</p>${rows||'<p class="mut">No stock recorded yet. Use Adjust to add your first mob.</p>'}
  <p class="mut">${empty} paddock${empty==1?"":"s"} empty</p>`}
 function vMove(){const f=P.find(p=>clsIn(p.id).length);
  return f?`<h2>Move stock</h2><label>From paddock</label><select id="mf" onchange="mv()">${padOpts(p=>clsIn(p.id).length)}</select>
@@ -125,6 +128,20 @@ function dl(k){const d=today();if(k=="json")return file("stock-backup-"+d+".json
  "\n\nLog\nDate,Type,From,To,Class,Head,Note\n"+S.log.map(e=>[e.date,e.t=="move"?"Move":"Adjust",e.t=="move"?nm(e.from):nm(e.p),e.t=="move"?nm(e.to):"",e.cls,e.n,e.note].map(q).join(",")).join("\n");
  file("stock-"+d+".csv",t,"text/csv")}
 function rest(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.stock)throw 0;if(!confirm("Replace everything on this device with this backup?"))return;j.url=j.url||S.url;S=j;save();msg="Restored from file."}catch(e){msg="That isn't a valid backup file."}view()};r.readAsText(f)}
+let RC;
+function rc(el){RC={p:el.dataset.p,c:el.dataset.c};RC.n=get(RC.p,RC.c);
+ const m=document.createElement("div");m.id="modal";m.onclick=e=>{if(e.target==m)rcClose()};
+ m.innerHTML=`<div><div class="row"><b>${esc(nm(RC.p))}</b><span class="mut">${esc(RC.c)}</span></div>
+ <p class="mut" style="margin:4px 0 0">App says ${RC.n} head</p><label>New count</label>
+ <input id="rn" type="number" inputmode="numeric" min="0" value="${RC.n}"><div id="re" class="err"></div>
+ <button onclick="rcSave()">Save count</button><button class="sec" onclick="rcClose()">Cancel</button></div>`;
+ document.body.appendChild(m);const i=$("#rn");i.focus();i.select()}
+function rcClose(){const m=$("#modal");if(m)m.remove()}
+function rcSave(){const v=+$("#rn").value;
+ if($("#rn").value===""||!(v>=0)||v%1)return $("#re").textContent="Enter a whole number, 0 or more.";
+ const d=v-RC.n;rcClose();if(!d){msg="Saved. Count unchanged at "+v+".";return view()}
+ push({t:"adj",p:RC.p,cls:RC.c,n:d,date:today(),note:"Recount (was "+RC.n+")"});
+ msg="Saved. "+nm(RC.p)+" "+RC.c+" now "+v+".";view()}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 view();
 </script></body></html>
