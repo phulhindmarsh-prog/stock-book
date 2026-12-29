@@ -31,6 +31,7 @@ nav button.on{color:var(--ac);box-shadow:inset 0 3px var(--ac)}
 .tap{padding:10px 0;border-top:1px solid var(--ln);cursor:pointer}.tap b{font-size:1.15rem}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9}
 #modal>div{background:var(--card);width:100%;max-width:640px;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.wb{font-size:.72rem;color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 </style></head><body><main id="app"></main>
 <nav id="nav"></nav>
 <script>
@@ -48,7 +49,7 @@ const today=()=>new Date().toLocaleDateString("en-CA");
 const save=()=>{try{localStorage.setItem("stk",JSON.stringify(S))}catch(e){msg="Could not save on this device. Export a backup now."}};
 const get=(p,c)=>S.stock[p+"|"+c]||0;
 function add(p,c,d){const k=p+"|"+c,v=get(p,c)+d;v>0?S.stock[k]=v:delete S.stock[k]}
-function apply(e,s){if(e.t=="move"){add(e.from,e.cls,-e.n*s);add(e.to,e.cls,e.n*s)}else add(e.p,e.cls,e.n*s)}
+function apply(e,s){if(e.t=="move"){add(e.from,e.cls,-e.n*s);add(e.to,e.cls,e.n*s)}else if(e.t!="treat")add(e.p,e.cls,e.n*s)}
 function push(e){e.id=Date.now();e.ts=new Date().toISOString();apply(e,1);S.log.unshift(e);save()}
 const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v==sel?" selected":""}>${esc(t)}</option>`).join("");
 const padOpts=(f,sel)=>["Kestrel","Barbong"].map(pr=>`<optgroup label="${pr}">${P.filter(p=>p.prop==pr&&(!f||f(p))).map(p=>`<option value="${p.id}"${p.id==sel?" selected":""}>${esc(p.name)} (${p.ha}ha)</option>`).join("")}</optgroup>`).join("");
@@ -66,7 +67,7 @@ function vStock(){
  let rows="",empty=0;
  ps.forEach(p=>{const cs=clsIn(p.id);if(!cs.length){empty++;return}
   cs.forEach(c=>tot[c]=(tot[c]||0)+get(p.id,c));
-  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row tap" data-p="${esc(p.id)}" data-c="${c}" onclick="rc(this)"><span>${c}</span><b>${get(p.id,c)} ›</b></div>`).join("")}</div>`});
+  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row tap" data-p="${esc(p.id)}" data-c="${c}" onclick="rc(this)"><span>${c}${badge(p.id,c)}</span><b>${get(p.id,c)} ›</b></div>`).join("")}</div>`});
  const all=Object.values(tot).reduce((a,b)=>a+b,0);
  return `<div class="seg" style="margin-bottom:12px">${["All","Kestrel","Barbong"].map(x=>`<button class="${x==prop?"on":""}" onclick="prop='${x}';view()">${x}</button>`).join("")}</div>
  <div class="card"><span class="mut">Total head</span><div class="big">${all.toLocaleString()}</div></div>
@@ -87,7 +88,7 @@ function mv(keep){const f=$("#mf");if(!f)return;const cs=clsIn(f.value),cur=$("#
 function doMove(){const from=$("#mf").value,to=$("#mt").value,cls=$("#mc").value,n=+$("#mn").value;
  if(from==to)return err("Pick a different paddock to move to.");
  if(!(n>0)||n>get(from,cls)||n%1)return err("Enter a whole number up to "+get(from,cls)+".");
- push({t:"move",from,to,cls,n,date:$("#md").value,note:$("#mo").value.trim()});msg=`Moved ${n} ${cls} to ${nm(to)}.`;view()}
+ push({t:"move",from,to,cls,n,date:$("#md").value,note:$("#mo").value.trim()});carryW(from,to,cls);msg=`Moved ${n} ${cls} to ${nm(to)}.`;view()}
 function err(m){msg=m;view()}
 function vAdj(){return `<h2>Adjust count</h2><label>Paddock</label><select id="ap" onchange="ad()">${padOpts()}</select>
  <label>Class</label><select id="ac">${opts(C.map(c=>[c,c]))}</select>
@@ -104,12 +105,12 @@ function doAdj(){const p=$("#ap").value,cls=$("#ac").value,n=+$("#an").value;
  if(dir<0&&n>get(p,cls))return err("Only "+get(p,cls)+" "+cls+" in "+nm(p)+".");
  push({t:"adj",p,cls,n:n*dir,date:$("#ad").value,note:$("#ao").value.trim()});msg=(dir>0?"Added ":"Removed ")+n+" "+cls+".";view()}
 function vLog(){return `<h2>History</h2>${S.log.length?`<button class="sec" style="margin:0 0 8px" onclick="undo()">Undo last entry</button>`:""}`+
- (S.log.map(e=>`<div class="card"><div class="row"><b>${e.t=="move"?`${e.n} ${e.cls}`:`<span class="${e.n>0?"pos":"neg"}">${e.n>0?"+":""}${e.n}</span> ${e.cls}`}</b><span class="mut">${e.date}</span></div>
- <div class="mut">${e.t=="move"?esc(nm(e.from))+" → "+esc(nm(e.to)):esc(nm(e.p))}${e.note?" · "+esc(e.note):""}</div></div>`).join("")||'<p class="mut">Nothing logged yet.</p>')}
+ (S.log.map(e=>`<div class="card"><div class="row"><b>${e.t=="treat"?`${esc(e.kind)} · ${e.n} ${e.cls}`:e.t=="move"?`${e.n} ${e.cls}`:`<span class="${e.n>0?"pos":"neg"}">${e.n>0?"+":""}${e.n}</span> ${e.cls}`}</b><span class="mut">${e.date}</span></div>
+ <div class="mut">${e.t=="move"?esc(nm(e.from))+" → "+esc(nm(e.to)):esc(nm(e.p))}${e.t=="treat"?" · "+esc(treatTxt(e)):""}${e.note?" · "+esc(e.note):""}</div></div>`).join("")||'<p class="mut">Nothing logged yet.</p>')}
 function undo(){const e=S.log[0];if(!e)return;
- const t=e.t=="move"?get(e.to,e.cls)>=e.n:(e.n>0?get(e.p,e.cls)>=e.n:true);
+ const t=e.t=="treat"?true:e.t=="move"?get(e.to,e.cls)>=e.n:(e.n>0?get(e.p,e.cls)>=e.n:true);
  if(!t)return err("Can't undo: that stock is no longer there.");
- apply(e,-1);S.log.shift();save();msg="Undone.";view()}
+ apply(e,-1);S.log.shift();if(e.t=="treat")rebuildW(e.p+"|"+e.cls);save();msg="Undone.";view()}
 function vSet(){return `<h2>Backup</h2><p class="mut">${stale()||"Backed up "+new Date(S.last).toLocaleString("en-AU")+"."}</p>
  <div class="card"><b>Google Sheet sync</b><label>Web app URL</label><input id="su" value="${esc(S.url)}" placeholder="https://script.google.com/macros/s/.../exec" onchange="S.url=this.value.trim();save()">
  <button onclick="sync()">Sync now</button><button class="sec" onclick="pull()">Restore from sheet</button></div>
@@ -125,16 +126,16 @@ function file(n,t,m){const a=document.createElement("a");a.href=URL.createObject
 function dl(k){const d=today();if(k=="json")return file("stock-backup-"+d+".json",JSON.stringify(S),"application/json");
  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  let t="Current stock\nProperty,Paddock,Class,Head\n"+Object.entries(S.stock).map(([k,n])=>{const[p,c]=k.split("|");return[pd(p).prop,pd(p).name,c,n].map(q).join(",")}).join("\n")+
- "\n\nLog\nDate,Type,From,To,Class,Head,Note\n"+S.log.map(e=>[e.date,e.t=="move"?"Move":"Adjust",e.t=="move"?nm(e.from):nm(e.p),e.t=="move"?nm(e.to):"",e.cls,e.n,e.note].map(q).join(",")).join("\n");
+ "\n\nLog\nDate,Type,From,To,Class,Head,Note\n"+S.log.map(e=>[e.date,e.t=="move"?"Move":e.t=="treat"?"Treatment":"Adjust",e.t=="move"?nm(e.from):nm(e.p),e.t=="move"?nm(e.to):"",e.cls,e.n,e.t=="treat"?e.kind+": "+treatTxt(e)+(e.note?" · "+e.note:""):e.note].map(q).join(",")).join("\n");
  file("stock-"+d+".csv",t,"text/csv")}
 function rest(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.stock)throw 0;if(!confirm("Replace everything on this device with this backup?"))return;j.url=j.url||S.url;S=j;save();msg="Restored from file."}catch(e){msg="That isn't a valid backup file."}view()};r.readAsText(f)}
 let RC;
 function rc(el){RC={p:el.dataset.p,c:el.dataset.c};RC.n=get(RC.p,RC.c);
  const m=document.createElement("div");m.id="modal";m.onclick=e=>{if(e.target==m)rcClose()};
  m.innerHTML=`<div><div class="row"><b>${esc(nm(RC.p))}</b><span class="mut">${esc(RC.c)}</span></div>
- <p class="mut" style="margin:4px 0 0">App says ${RC.n} head</p><label>New count</label>
+ <p class="mut" style="margin:4px 0 0">App says ${RC.n} head</p>${lastTr(RC.p,RC.c)}<label>New count</label>
  <input id="rn" type="number" inputmode="numeric" min="0" value="${RC.n}"><div id="re" class="err"></div>
- <button onclick="rcSave()">Save count</button><button class="sec" onclick="rcClose()">Cancel</button></div>`;
+ <button onclick="rcSave()">Save count</button><button class="sec" onclick="trForm()">Record treatment</button><button class="sec" onclick="rcClose()">Cancel</button></div>`;
  document.body.appendChild(m);const i=$("#rn");i.focus();i.select()}
 function rcClose(){const m=$("#modal");if(m)m.remove()}
 function rcSave(){const v=+$("#rn").value;
@@ -142,6 +143,35 @@ function rcSave(){const v=+$("#rn").value;
  const d=v-RC.n;rcClose();if(!d){msg="Saved. Count unchanged at "+v+".";return view()}
  push({t:"adj",p:RC.p,cls:RC.c,n:d,date:today(),note:"Recount (was "+RC.n+")"});
  msg="Saved. "+nm(RC.p)+" "+RC.c+" now "+v+".";view()}
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],KINDS=["Drench","Vaccination","Other"];
+const W=()=>S.whp||(S.whp={});
+const addDays=(d,n)=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return x.toLocaleDateString("en-CA")};
+const fd=d=>{const x=new Date(d+"T00:00:00");return x.getDate()+" "+MON[x.getMonth()]};
+function treatTxt(e){return [e.product,e.whp>0?"WHP "+e.whp+"d":"",e.esi>0?"ESI "+e.esi+"d":""].filter(Boolean).join(", ")}
+function badge(p,c){const w=W()[p+"|"+c];if(!w)return"";const t=today();let o="";
+ if(w.w&&w.w>=t)o+=`<span class="wb">WHP to ${fd(w.w)}</span>`;if(w.e&&w.e>=t)o+=`<span class="wb">ESI to ${fd(w.e)}</span>`;return o}
+function rebuildW(k){const[p,c]=k.split("|");let w="",e="";
+ S.log.forEach(x=>{if(x.t=="treat"&&x.p==p&&x.cls==c){if(x.whp>0){const d=addDays(x.date,x.whp);if(d>w)w=d}if(x.esi>0){const d=addDays(x.date,x.esi);if(d>e)e=d}}});
+ if(w||e)W()[k]={w,e};else delete W()[k]}
+function carryW(f,t,c){const a=W()[f+"|"+c];if(!a)return;const b=W()[t+"|"+c]||{w:"",e:""};
+ W()[t+"|"+c]={w:a.w>b.w?a.w:b.w,e:a.e>b.e?a.e:b.e};if(!get(f,c))delete W()[f+"|"+c];save()}
+function lastTr(p,c){const e=S.log.find(x=>x.t=="treat"&&x.p==p&&x.cls==c),b=badge(p,c);
+ return e?`<p class="mut" style="margin:4px 0 0">Last: ${esc(e.kind)}${e.product?" "+esc(e.product):""}, ${fd(e.date)} ${b}</p>`:""}
+let TK=0;
+function trK(k){TK=k;["tD","tV","tO"].forEach((id,i)=>$("#"+id).className=i==k?"on":"")}
+function trForm(){TK=0;const prods=[...new Set(S.log.filter(x=>x.t=="treat"&&x.product).map(x=>x.product))];
+ $("#modal>div").innerHTML=`<div class="row"><b>Treatment</b><span class="mut">${esc(nm(RC.p))} · ${esc(RC.c)} (${RC.n})</span></div>
+ <label>Type</label><div class="seg"><button id="tD" class="on" onclick="trK(0)">Drench</button><button id="tV" onclick="trK(1)">Vaccine</button><button id="tO" onclick="trK(2)">Other</button></div>
+ <label>Product</label><input id="tp" list="pl" autocomplete="off"><datalist id="pl">${prods.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+ <label>Date</label><input id="td" type="date" value="${today()}">
+ <label>WHP days <span class="mut">(withholding period)</span></label><input id="tw" type="number" inputmode="numeric" min="0">
+ <label>ESI days <span class="mut">(export slaughter interval)</span></label><input id="te" type="number" inputmode="numeric" min="0">
+ <label>Note (optional)</label><input id="tn"><div id="re" class="err"></div>
+ <button onclick="trSave()">Save treatment</button><button class="sec" onclick="rcClose()">Cancel</button>`}
+function trSave(){const w=+$("#tw").value||0,e=+$("#te").value||0;
+ if(w<0||e<0||w%1||e%1)return $("#re").textContent="Days must be whole numbers.";
+ push({t:"treat",p:RC.p,cls:RC.c,n:RC.n,kind:KINDS[TK],product:$("#tp").value.trim(),date:$("#td").value||today(),whp:w,esi:e,note:$("#tn").value.trim()});
+ rebuildW(RC.p+"|"+RC.c);rcClose();msg="Saved. "+KINDS[TK]+" recorded for "+nm(RC.p)+" "+RC.c+".";view()}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 view();
 </script></body></html>
