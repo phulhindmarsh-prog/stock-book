@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stock Book</title>
+<style>
+:root{--bg:#f2f5f1;--card:#fff;--ink:#17261e;--mut:#5d6e63;--ac:#1f5c3d;--acf:#fff;--ln:#d3dcd2;--warn:#a8620a;--bad:#a63232}
+@media(prefers-color-scheme:dark){:root{--bg:#121a15;--card:#1b261f;--ink:#e6eee8;--mut:#93a499;--ac:#6fc48f;--acf:#0d1a12;--ln:#2d3d33;--warn:#e0a24a;--bad:#e27d7d}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:17px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:12px}
+h2{font-size:1.15rem;margin:16px 0 8px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mut{color:var(--mut);font-size:.9rem}
+.big{font-size:1.6rem;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px 12px;min-width:30%;flex:1}
+.chip b{display:block;font-size:1.4rem}
+label{display:block;margin:12px 0 4px;font-weight:600}
+select,input,button{font:inherit;width:100%;min-height:48px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--ink);padding:8px 10px}
+button{background:var(--ac);color:var(--acf);border:0;font-weight:700;margin-top:16px}
+button.sec{background:var(--card);color:var(--ink);border:1px solid var(--ln);margin-top:8px}
+.seg{display:flex;gap:6px}.seg button{margin:0;background:var(--card);color:var(--ink);border:1px solid var(--ln)}
+.seg button.on{background:var(--ac);color:var(--acf);border-color:var(--ac)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+nav button{margin:0;border-radius:0;background:none;color:var(--mut);border:0;min-height:56px;font-size:.85rem}
+nav button.on{color:var(--ac);box-shadow:inset 0 3px var(--ac)}
+.note{background:var(--card);border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:10px;margin:8px 0}
+.err{color:var(--bad);font-weight:600;margin-top:8px}.ok{color:var(--ac);font-weight:600;margin-top:8px}
+.pos{color:var(--ac)}.neg{color:var(--bad)}
+</style></head><body><main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const P=[];
+[["K","Kestrel",[["Horse",22],["Stoney",23],["Sunshine",8],["Drought Lot",1.8],["Pea",18],["Fox Hill",74],["Bee Hive",23],["Woodlot",11],["Upper Old Silage",7],["Lower Old Silage",10],["Maloney's",9],["Lucerne Top",8.6],["Lucerne Middle",9],["Lucerne Bottom",11],["Jimmy's House",24],["Hazlewood Corner",37],["Eagle Hawk Gully",65],["Pump",4]]],
+["B","Barbong",[["Front",40],["Silo",33],["Elm Tree",11],["West Boundary",22.6],["Barley Ridge",21.4],["Big Dam",33],["Vulcan",28.4],["Hill",74.8],["Drought Lot",1]]]]
+.forEach(([k,prop,l])=>l.forEach(([name,ha])=>P.push({id:k+":"+name,prop,name,ha})));
+const C=["Ewes","Maiden Ewes","Ewe Lambs","Wether Lambs","Rams"];
+let S;try{S=JSON.parse(localStorage.getItem("stk"))}catch(e){}
+S=S||{stock:{},log:[],last:0,url:""};
+let tab="stock",prop="All",msg="";
+const $=s=>document.querySelector(s),pd=id=>P.find(p=>p.id==id),nm=id=>{const p=pd(id);return p.name+(P.some(q=>q!=p&&q.name==p.name)?" ("+p.prop+")":"")};
+const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const today=()=>new Date().toLocaleDateString("en-CA");
+const save=()=>{try{localStorage.setItem("stk",JSON.stringify(S))}catch(e){msg="Could not save on this device. Export a backup now."}};
+const get=(p,c)=>S.stock[p+"|"+c]||0;
+function add(p,c,d){const k=p+"|"+c,v=get(p,c)+d;v>0?S.stock[k]=v:delete S.stock[k]}
+function apply(e,s){if(e.t=="move"){add(e.from,e.cls,-e.n*s);add(e.to,e.cls,e.n*s)}else add(e.p,e.cls,e.n*s)}
+function push(e){e.id=Date.now();e.ts=new Date().toISOString();apply(e,1);S.log.unshift(e);save()}
+const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v==sel?" selected":""}>${esc(t)}</option>`).join("");
+const padOpts=(f,sel)=>["Kestrel","Barbong"].map(pr=>`<optgroup label="${pr}">${P.filter(p=>p.prop==pr&&(!f||f(p))).map(p=>`<option value="${p.id}"${p.id==sel?" selected":""}>${esc(p.name)} (${p.ha}ha)</option>`).join("")}</optgroup>`).join("");
+const clsIn=p=>C.filter(c=>get(p,c)>0);
+function stale(){const d=(Date.now()-S.last)/864e5;return !S.last?"You haven't backed up yet.":d>7?"Last backup was "+Math.floor(d)+" days ago.":""}
+function view(){
+ $("#nav").innerHTML=[["stock","Stock"],["move","Move"],["adj","Adjust"],["log","Log"],["set","Backup"]].map(([k,t])=>`<button class="${k==tab?"on":""}" onclick="go('${k}')">${t}</button>`).join("");
+ const w=stale();let h=w&&tab!="set"?`<div class="note">${w} <a href="#" onclick="go('set');return false">Back up</a></div>`:"";
+ h+=({stock:vStock,move:vMove,adj:vAdj,log:vLog,set:vSet})[tab]();
+ $("#app").innerHTML=h+(msg?`<div class="${/^(Moved|Added|Removed|Synced|Restored|Undone|Saved)/.test(msg)?"ok":"err"}">${esc(msg)}</div>`:"");
+ msg="";if(tab=="move")mv();if(tab=="adj")ad()}
+function go(t){tab=t;view();scrollTo(0,0)}
+function vStock(){
+ const ps=P.filter(p=>prop=="All"||p.prop==prop),tot={};
+ let rows="",empty=0;
+ ps.forEach(p=>{const cs=clsIn(p.id);if(!cs.length){empty++;return}
+  cs.forEach(c=>tot[c]=(tot[c]||0)+get(p.id,c));
+  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row"><span>${c}</span><b>${get(p.id,c)}</b></div>`).join("")}</div>`});
+ const all=Object.values(tot).reduce((a,b)=>a+b,0);
+ return `<div class="seg" style="margin-bottom:12px">${["All","Kestrel","Barbong"].map(x=>`<button class="${x==prop?"on":""}" onclick="prop='${x}';view()">${x}</button>`).join("")}</div>
+ <div class="card"><span class="mut">Total head</span><div class="big">${all.toLocaleString()}</div></div>
+ <div class="chips">${C.map(c=>`<div class="chip"><span class="mut">${c}</span><b>${(tot[c]||0).toLocaleString()}</b></div>`).join("")}</div>
+ <h2>In paddocks</h2>${rows||'<p class="mut">No stock recorded yet. Use Adjust to add your first mob.</p>'}
+ <p class="mut">${empty} paddock${empty==1?"":"s"} empty</p>`}
+function vMove(){const f=P.find(p=>clsIn(p.id).length);
+ return f?`<h2>Move stock</h2><label>From paddock</label><select id="mf" onchange="mv()">${padOpts(p=>clsIn(p.id).length)}</select>
+ <label>Class</label><select id="mc" onchange="mv(1)"></select>
+ <label>Head to move <span class="mut" id="mh"></span></label><input id="mn" type="number" inputmode="numeric" min="1">
+ <label>To paddock</label><select id="mt">${padOpts()}</select>
+ <label>Date</label><input id="md" type="date" value="${today()}">
+ <label>Note (optional)</label><input id="mo">
+ <button onclick="doMove()">Move stock</button>`:`<h2>Move stock</h2><p class="mut">Nothing to move yet. Add stock first.</p>`}
+function mv(keep){const f=$("#mf");if(!f)return;const cs=clsIn(f.value),cur=$("#mc").value;
+ if(!keep)$("#mc").innerHTML=opts(cs.map(c=>[c,c+" ("+get(f.value,c)+")"]),cs.includes(cur)?cur:cs[0]);
+ const n=get(f.value,$("#mc").value);$("#mn").value=n;$("#mn").max=n;$("#mh").textContent="(max "+n+")"}
+function doMove(){const from=$("#mf").value,to=$("#mt").value,cls=$("#mc").value,n=+$("#mn").value;
+ if(from==to)return err("Pick a different paddock to move to.");
+ if(!(n>0)||n>get(from,cls)||n%1)return err("Enter a whole number up to "+get(from,cls)+".");
+ push({t:"move",from,to,cls,n,date:$("#md").value,note:$("#mo").value.trim()});msg=`Moved ${n} ${cls} to ${nm(to)}.`;view()}
+function err(m){msg=m;view()}
+function vAdj(){return `<h2>Adjust count</h2><label>Paddock</label><select id="ap" onchange="ad()">${padOpts()}</select>
+ <label>Class</label><select id="ac">${opts(C.map(c=>[c,c]))}</select>
+ <div class="seg" style="margin-top:12px"><button id="aU" class="on" onclick="dir=1;ad()">Add head</button><button id="aD" onclick="dir=-1;ad()">Remove head</button></div>
+ <label>Head <span class="mut" id="ah"></span></label><input id="an" type="number" inputmode="numeric" min="1">
+ <label>Date</label><input id="ad" type="date" value="${today()}">
+ <label>Note (born, sold, died...)</label><input id="ao">
+ <button onclick="doAdj()">Save adjustment</button>`}
+let dir=1;
+function ad(){if(!$("#aU"))return;$("#aU").className=dir>0?"on":"";$("#aD").className=dir<0?"on":"";
+ $("#ah").textContent=""}
+function doAdj(){const p=$("#ap").value,cls=$("#ac").value,n=+$("#an").value;
+ if(!(n>0)||n%1)return err("Enter a whole number of head.");
+ if(dir<0&&n>get(p,cls))return err("Only "+get(p,cls)+" "+cls+" in "+nm(p)+".");
+ push({t:"adj",p,cls,n:n*dir,date:$("#ad").value,note:$("#ao").value.trim()});msg=(dir>0?"Added ":"Removed ")+n+" "+cls+".";view()}
+function vLog(){return `<h2>History</h2>${S.log.length?`<button class="sec" style="margin:0 0 8px" onclick="undo()">Undo last entry</button>`:""}`+
+ (S.log.map(e=>`<div class="card"><div class="row"><b>${e.t=="move"?`${e.n} ${e.cls}`:`<span class="${e.n>0?"pos":"neg"}">${e.n>0?"+":""}${e.n}</span> ${e.cls}`}</b><span class="mut">${e.date}</span></div>
+ <div class="mut">${e.t=="move"?esc(nm(e.from))+" → "+esc(nm(e.to)):esc(nm(e.p))}${e.note?" · "+esc(e.note):""}</div></div>`).join("")||'<p class="mut">Nothing logged yet.</p>')}
+function undo(){const e=S.log[0];if(!e)return;
+ const t=e.t=="move"?get(e.to,e.cls)>=e.n:(e.n>0?get(e.p,e.cls)>=e.n:true);
+ if(!t)return err("Can't undo: that stock is no longer there.");
+ apply(e,-1);S.log.shift();save();msg="Undone.";view()}
+function vSet(){return `<h2>Backup</h2><p class="mut">${stale()||"Backed up "+new Date(S.last).toLocaleString("en-AU")+"."}</p>
+ <div class="card"><b>Google Sheet sync</b><label>Web app URL</label><input id="su" value="${esc(S.url)}" placeholder="https://script.google.com/macros/s/.../exec" onchange="S.url=this.value.trim();save()">
+ <button onclick="sync()">Sync now</button><button class="sec" onclick="pull()">Restore from sheet</button></div>
+ <div class="card"><b>Files</b><button class="sec" onclick="dl('csv')">Download spreadsheet (CSV)</button><button class="sec" onclick="dl('json')">Download backup file</button>
+ <label>Restore from backup file</label><input type="file" accept=".json" onchange="rest(this.files[0])"></div>`}
+async function sync(){if(!S.url)return err("Paste your web app URL first.");
+ try{msg="";const r=await fetch(S.url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({state:S,paddocks:P})});
+ const j=await r.json();if(!j.ok)throw 0;S.last=Date.now();save();msg="Synced to your sheet."}catch(e){msg="Sync failed. Check reception and the URL, then try again."}view()}
+async function pull(){if(!S.url)return err("Paste your web app URL first.");
+ if(!confirm("Replace everything on this device with the sheet's copy?"))return;
+ try{const r=await fetch(S.url),j=await r.json();if(!j.stock)throw 0;j.url=S.url;S=j;save();msg="Restored from your sheet."}catch(e){msg="Restore failed. Has the sheet been synced before?"}view()}
+function file(n,t,m){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click();S.last=Date.now();save();msg="Saved "+n+".";view()}
+function dl(k){const d=today();if(k=="json")return file("stock-backup-"+d+".json",JSON.stringify(S),"application/json");
+ const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+ let t="Current stock\nProperty,Paddock,Class,Head\n"+Object.entries(S.stock).map(([k,n])=>{const[p,c]=k.split("|");return[pd(p).prop,pd(p).name,c,n].map(q).join(",")}).join("\n")+
+ "\n\nLog\nDate,Type,From,To,Class,Head,Note\n"+S.log.map(e=>[e.date,e.t=="move"?"Move":"Adjust",e.t=="move"?nm(e.from):nm(e.p),e.t=="move"?nm(e.to):"",e.cls,e.n,e.note].map(q).join(",")).join("\n");
+ file("stock-"+d+".csv",t,"text/csv")}
+function rest(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.stock)throw 0;if(!confirm("Replace everything on this device with this backup?"))return;j.url=j.url||S.url;S=j;save();msg="Restored from file."}catch(e){msg="That isn't a valid backup file."}view()};r.readAsText(f)}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+view();
+</script></body></html>
