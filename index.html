@@ -32,27 +32,29 @@ nav button.on{color:var(--ac);box-shadow:inset 0 3px var(--ac)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9}
 #modal>div{background:var(--card);width:100%;max-width:640px;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .wb{font-size:.72rem;color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.wl{color:var(--warn);font-size:.9rem;font-weight:600;margin-top:2px}
 </style></head><body><main id="app"></main>
 <nav id="nav"></nav>
 <script>
 const P=[];
-[["K","Kestrel",[["Horse",22],["Stoney",23],["Sunshine",8],["Drought Lot",1.8],["Pea",18],["Fox Hill",74],["Bee Hive",23],["Woodlot",11],["Upper Old Silage",7],["Lower Old Silage",10],["Maloney's",9],["Lucerne Top",8.6],["Lucerne Middle",9],["Lucerne Bottom",11],["Jimmy's House",24],["Hazlewood Corner",37],["Eagle Hawk Gully",65],["Pump",4]]],
+[["K","Kestrel",[["Horse North",11.5],["Horse South",10.5],["Stoney",23],["Sunshine",8],["Drought Lot",1.8],["Pea",18],["Fox Hill",74],["Bee Hive",23],["Woodlot",11],["Upper Old Silage",7],["Lower Old Silage",10],["Maloney's",9],["Lucerne Top",8.6],["Lucerne Middle",9],["Lucerne Bottom",11],["Jimmy's House",24],["Hazlewood Corner",37],["Eagle Hawk Gully",65],["Pump",4]]],
 ["B","Barbong",[["Front",40],["Silo",33],["Elm Tree",11],["West Boundary",22.6],["Barley Ridge",21.4],["Big Dam",33],["Vulcan",28.4],["Hill",74.8],["Drought Lot",1]]]]
 .forEach(([k,prop,l])=>l.forEach(([name,ha])=>P.push({id:k+":"+name,prop,name,ha})));
+P.push({id:"K:Horse",prop:"Kestrel",name:"Horse (old)",ha:22,old:1});
 const C=["Ewes","Maiden Ewes","Ewe Lambs","Wether Lambs","Rams"];
 let S;try{S=JSON.parse(localStorage.getItem("stk"))}catch(e){}
-S=S||{stock:{},log:[],last:0,url:""};
+S=S||{stock:{},log:[],last:0,url:"",del:[],who:""};S.del=S.del||[];
 let tab="stock",prop="All",msg="";
 const $=s=>document.querySelector(s),pd=id=>P.find(p=>p.id==id),nm=id=>{const p=pd(id);return p.name+(P.some(q=>q!=p&&q.name==p.name)?" ("+p.prop+")":"")};
 const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const today=()=>new Date().toLocaleDateString("en-CA");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const save=()=>{try{localStorage.setItem("stk",JSON.stringify(S))}catch(e){msg="Could not save on this device. Export a backup now."}};
 const get=(p,c)=>S.stock[p+"|"+c]||0;
 function add(p,c,d){const k=p+"|"+c,v=get(p,c)+d;v>0?S.stock[k]=v:delete S.stock[k]}
 function apply(e,s){if(e.t=="move"){add(e.from,e.cls,-e.n*s);add(e.to,e.cls,e.n*s)}else if(e.t!="treat")add(e.p,e.cls,e.n*s)}
-function push(e){e.id=Date.now();e.ts=new Date().toISOString();apply(e,1);S.log.unshift(e);save()}
+function push(e){e.id=Date.now()+"-"+Math.random().toString(36).slice(2,7);e.ts=new Date().toISOString();if(S.who)e.by=S.who;apply(e,1);S.log.unshift(e);save();setTimeout(()=>sync(1),1500)}
 const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v==sel?" selected":""}>${esc(t)}</option>`).join("");
-const padOpts=(f,sel)=>["Kestrel","Barbong"].map(pr=>`<optgroup label="${pr}">${P.filter(p=>p.prop==pr&&(!f||f(p))).map(p=>`<option value="${p.id}"${p.id==sel?" selected":""}>${esc(p.name)} (${p.ha}ha)</option>`).join("")}</optgroup>`).join("");
+const padOpts=(f,sel)=>["Kestrel","Barbong"].map(pr=>`<optgroup label="${pr}">${P.filter(p=>p.prop==pr&&(!f||f(p))&&(!p.old||(f&&f(p)))).map(p=>`<option value="${p.id}"${p.id==sel?" selected":""}>${esc(p.name)} (${p.ha}ha)</option>`).join("")}</optgroup>`).join("");
 const clsIn=p=>C.filter(c=>get(p,c)>0);
 function stale(){const d=(Date.now()-S.last)/864e5;return !S.last?"You haven't backed up yet.":d>7?"Last backup was "+Math.floor(d)+" days ago.":""}
 function view(){
@@ -65,9 +67,9 @@ function go(t){tab=t;view();scrollTo(0,0)}
 function vStock(){
  const ps=P.filter(p=>prop=="All"||p.prop==prop),tot={};
  let rows="",empty=0;
- ps.forEach(p=>{const cs=clsIn(p.id);if(!cs.length){empty++;return}
+ ps.forEach(p=>{const cs=clsIn(p.id);if(!cs.length){if(!p.old)empty++;return}
   cs.forEach(c=>tot[c]=(tot[c]||0)+get(p.id,c));
-  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="row tap" data-p="${esc(p.id)}" data-c="${c}" onclick="rc(this)"><span>${c}${badge(p.id,c)}</span><b>${get(p.id,c)} ›</b></div>`).join("")}</div>`});
+  rows+=`<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="mut">${p.ha}ha${prop=="All"?" · "+p.prop:""}</span></div>${cs.map(c=>`<div class="tap" data-p="${esc(p.id)}" data-c="${c}" onclick="rc(this)"><div class="row"><span>${c}</span><b>${get(p.id,c)} ›</b></div>${whpLine(p.id,c)}</div>`).join("")}</div>`});
  const all=Object.values(tot).reduce((a,b)=>a+b,0);
  return `<div class="seg" style="margin-bottom:12px">${["All","Kestrel","Barbong"].map(x=>`<button class="${x==prop?"on":""}" onclick="prop='${x}';view()">${x}</button>`).join("")}</div>
  <div class="card"><span class="mut">Total head</span><div class="big">${all.toLocaleString()}</div></div>
@@ -106,29 +108,41 @@ function doAdj(){const p=$("#ap").value,cls=$("#ac").value,n=+$("#an").value;
  push({t:"adj",p,cls,n:n*dir,date:$("#ad").value,note:$("#ao").value.trim()});msg=(dir>0?"Added ":"Removed ")+n+" "+cls+".";view()}
 function vLog(){return `<h2>History</h2>${S.log.length?`<button class="sec" style="margin:0 0 8px" onclick="undo()">Undo last entry</button>`:""}`+
  (S.log.map(e=>`<div class="card"><div class="row"><b>${e.t=="treat"?`${esc(e.kind)} · ${e.n} ${e.cls}`:e.t=="move"?`${e.n} ${e.cls}`:`<span class="${e.n>0?"pos":"neg"}">${e.n>0?"+":""}${e.n}</span> ${e.cls}`}</b><span class="mut">${e.date}</span></div>
- <div class="mut">${e.t=="move"?esc(nm(e.from))+" → "+esc(nm(e.to)):esc(nm(e.p))}${e.t=="treat"?" · "+esc(treatTxt(e)):""}${e.note?" · "+esc(e.note):""}</div></div>`).join("")||'<p class="mut">Nothing logged yet.</p>')}
+ <div class="mut">${e.t=="move"?esc(nm(e.from))+" → "+esc(nm(e.to)):esc(nm(e.p))}${e.t=="treat"?" · "+esc(treatTxt(e)):""}${e.note?" · "+esc(e.note):""}${e.by?" · "+esc(e.by):""}</div></div>`).join("")||'<p class="mut">Nothing logged yet.</p>')}
 function undo(){const e=S.log[0];if(!e)return;
  const t=e.t=="treat"?true:e.t=="move"?get(e.to,e.cls)>=e.n:(e.n>0?get(e.p,e.cls)>=e.n:true);
  if(!t)return err("Can't undo: that stock is no longer there.");
- apply(e,-1);S.log.shift();if(e.t=="treat")rebuildW(e.p+"|"+e.cls);save();msg="Undone.";view()}
+ S.log.shift();S.del.push(String(e.id));replay();save();setTimeout(()=>sync(1),1500);msg="Undone.";view()}
 function vSet(){return `<h2>Backup</h2><p class="mut">${stale()||"Backed up "+new Date(S.last).toLocaleString("en-AU")+"."}</p>
- <div class="card"><b>Google Sheet sync</b><label>Web app URL</label><input id="su" value="${esc(S.url)}" placeholder="https://script.google.com/macros/s/.../exec" onchange="S.url=this.value.trim();save()">
+ <div class="card"><b>Google Sheet sync</b><label>Your name <span class="mut">(shown in the log)</span></label><input value="${esc(S.who)}" onchange="S.who=this.value.trim();save()"><label>Web app URL</label><input id="su" value="${esc(S.url)}" placeholder="https://script.google.com/macros/s/.../exec" onchange="S.url=this.value.trim();save()">
  <button onclick="sync()">Sync now</button><button class="sec" onclick="pull()">Restore from sheet</button></div>
  <div class="card"><b>Files</b><button class="sec" onclick="dl('csv')">Download spreadsheet (CSV)</button><button class="sec" onclick="dl('json')">Download backup file</button>
  <label>Restore from backup file</label><input type="file" accept=".json" onchange="rest(this.files[0])"></div>`}
-async function sync(){if(!S.url)return err("Paste your web app URL first.");
- try{msg="";const r=await fetch(S.url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({state:S,paddocks:P})});
- const j=await r.json();if(!j.ok)throw 0;S.last=Date.now();save();msg="Synced to your sheet."}catch(e){msg="Sync failed. Check reception and the URL, then try again."}view()}
+const mergeW=(a,b)=>{a=a||{w:"",e:"",m:"",t:""};b=b||{w:"",e:"",m:"",t:""};return{w:a.w>b.w?a.w:b.w,e:a.e>b.e?a.e:b.e,m:a.m>b.m?a.m:b.m,t:a.m>=b.m?a.t:b.t}};
+function replay(){S.stock={};S.whp={};
+ S.log.slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0).forEach(e=>{apply(e,1);
+  if(e.t=="treat"){const a=e.whp>0?addDays(e.date,e.whp):"",b=e.esi>0?addDays(e.date,e.esi):"";
+   if(a||b)W()[e.p+"|"+e.cls]=mergeW(W()[e.p+"|"+e.cls],{w:a,e:b,m:a>b?a:b,t:e.kind+(e.product?" "+e.product:"")})}
+  else if(e.t=="move"){const a=W()[e.from+"|"+e.cls];if(a){W()[e.to+"|"+e.cls]=mergeW(W()[e.to+"|"+e.cls],a);if(!get(e.from,e.cls))delete W()[e.from+"|"+e.cls]}}})}
+let syncing=false;
+async function sync(auto){
+ if(!S.url)return auto?0:err("Paste your web app URL first.");
+ if(syncing||(auto&&($("#modal")||!navigator.onLine)))return;syncing=true;
+ try{const r=await fetch(S.url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({state:{log:S.log,del:S.del},paddocks:P})});
+  const j=await r.json();if(!j.ok)throw 0;S.log=j.log;S.del=j.del;replay();S.last=Date.now();save();
+  if(!auto){msg="Synced. Everyone's entries are merged.";view()}else if(tab=="stock"||tab=="log")view()}
+ catch(e){if(!auto){msg="Sync failed. Check reception and the URL, then try again.";view()}}
+ syncing=false}
 async function pull(){if(!S.url)return err("Paste your web app URL first.");
- if(!confirm("Replace everything on this device with the sheet's copy?"))return;
- try{const r=await fetch(S.url),j=await r.json();if(!j.stock)throw 0;j.url=S.url;S=j;save();msg="Restored from your sheet."}catch(e){msg="Restore failed. Has the sheet been synced before?"}view()}
+ if(!confirm("Replace everything on this device with the sheet's copy? Anything not yet synced is lost."))return;
+ try{const r=await fetch(S.url),j=await r.json();if(!j.log)throw 0;S.log=j.log;S.del=j.del||[];replay();S.last=Date.now();save();msg="Restored from your sheet."}catch(e){msg="Restore failed. Has the sheet been synced before?"}view()}
 function file(n,t,m){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click();S.last=Date.now();save();msg="Saved "+n+".";view()}
 function dl(k){const d=today();if(k=="json")return file("stock-backup-"+d+".json",JSON.stringify(S),"application/json");
  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  let t="Current stock\nProperty,Paddock,Class,Head\n"+Object.entries(S.stock).map(([k,n])=>{const[p,c]=k.split("|");return[pd(p).prop,pd(p).name,c,n].map(q).join(",")}).join("\n")+
  "\n\nLog\nDate,Type,From,To,Class,Head,Note\n"+S.log.map(e=>[e.date,e.t=="move"?"Move":e.t=="treat"?"Treatment":"Adjust",e.t=="move"?nm(e.from):nm(e.p),e.t=="move"?nm(e.to):"",e.cls,e.n,e.t=="treat"?e.kind+": "+treatTxt(e)+(e.note?" · "+e.note:""):e.note].map(q).join(",")).join("\n");
  file("stock-"+d+".csv",t,"text/csv")}
-function rest(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.stock)throw 0;if(!confirm("Replace everything on this device with this backup?"))return;j.url=j.url||S.url;S=j;save();msg="Restored from file."}catch(e){msg="That isn't a valid backup file."}view()};r.readAsText(f)}
+function rest(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.stock)throw 0;if(!confirm("Replace everything on this device with this backup?"))return;j.url=S.url;j.who=S.who;j.del=j.del||[];S=j;replay();save();msg="Restored from file."}catch(e){msg="That isn't a valid backup file."}view()};r.readAsText(f)}
 let RC;
 function rc(el){RC={p:el.dataset.p,c:el.dataset.c};RC.n=get(RC.p,RC.c);
  const m=document.createElement("div");m.id="modal";m.onclick=e=>{if(e.target==m)rcClose()};
@@ -145,7 +159,7 @@ function rcSave(){const v=+$("#rn").value;
  msg="Saved. "+nm(RC.p)+" "+RC.c+" now "+v+".";view()}
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],KINDS=["Drench","Vaccination","Other"];
 const W=()=>S.whp||(S.whp={});
-const addDays=(d,n)=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return x.toLocaleDateString("en-CA")};
+const addDays=(d,n)=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
 const fd=d=>{const x=new Date(d+"T00:00:00");return x.getDate()+" "+MON[x.getMonth()]};
 function treatTxt(e){return [e.product,e.whp>0?"WHP "+e.whp+"d":"",e.esi>0?"ESI "+e.esi+"d":""].filter(Boolean).join(", ")}
 function badge(p,c){const w=W()[p+"|"+c];if(!w)return"";const t=today();let o="";
@@ -153,8 +167,10 @@ function badge(p,c){const w=W()[p+"|"+c];if(!w)return"";const t=today();let o=""
 function rebuildW(k){const[p,c]=k.split("|");let w="",e="";
  S.log.forEach(x=>{if(x.t=="treat"&&x.p==p&&x.cls==c){if(x.whp>0){const d=addDays(x.date,x.whp);if(d>w)w=d}if(x.esi>0){const d=addDays(x.date,x.esi);if(d>e)e=d}}});
  if(w||e)W()[k]={w,e};else delete W()[k]}
-function carryW(f,t,c){const a=W()[f+"|"+c];if(!a)return;const b=W()[t+"|"+c]||{w:"",e:""};
- W()[t+"|"+c]={w:a.w>b.w?a.w:b.w,e:a.e>b.e?a.e:b.e};if(!get(f,c))delete W()[f+"|"+c];save()}
+function carryW(f,t,c){const a=W()[f+"|"+c];if(!a)return;W()[t+"|"+c]=mergeW(W()[t+"|"+c],a);if(!get(f,c))delete W()[f+"|"+c];save()}
+function whpLine(p,c){const w=W()[p+"|"+c];if(!w)return"";const t=today(),a=[];
+ if(w.w&&w.w>=t)a.push("WHP to "+fd(w.w));if(w.e&&w.e>=t)a.push("ESI to "+fd(w.e));
+ return a.length?`<div class="wl">Withhold: ${esc(w.t||"Treatment")} · ${a.join(" · ")}</div>`:""}
 function lastTr(p,c){const e=S.log.find(x=>x.t=="treat"&&x.p==p&&x.cls==c),b=badge(p,c);
  return e?`<p class="mut" style="margin:4px 0 0">Last: ${esc(e.kind)}${e.product?" "+esc(e.product):""}, ${fd(e.date)} ${b}</p>`:""}
 let TK=0;
@@ -171,7 +187,7 @@ function trForm(){TK=0;const prods=[...new Set(S.log.filter(x=>x.t=="treat"&&x.p
 function trSave(){const w=+$("#tw").value||0,e=+$("#te").value||0;
  if(w<0||e<0||w%1||e%1)return $("#re").textContent="Days must be whole numbers.";
  push({t:"treat",p:RC.p,cls:RC.c,n:RC.n,kind:KINDS[TK],product:$("#tp").value.trim(),date:$("#td").value||today(),whp:w,esi:e,note:$("#tn").value.trim()});
- rebuildW(RC.p+"|"+RC.c);rcClose();msg="Saved. "+KINDS[TK]+" recorded for "+nm(RC.p)+" "+RC.c+".";view()}
+ replay();save();rcClose();msg="Saved. "+KINDS[TK]+" recorded for "+nm(RC.p)+" "+RC.c+".";view()}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-view();
+S.log=S.log||[];replay();view();sync(1);document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync(1)});
 </script></body></html>
